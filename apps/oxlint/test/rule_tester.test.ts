@@ -4034,4 +4034,46 @@ describe("RuleTester", () => {
       expect(runCases()).toEqual([null]);
     });
   });
+
+  describe("compiled ESQuery descendant and relational edge cases", () => {
+    it("evaluates fallback combinators on descendant ancestors with non-empty `ancestors` and handles overflowing bounds", () => {
+      const overflowDigits = "9".repeat(320);
+      const matched: string[] = [];
+
+      const descendantRule: Rule = {
+        create() {
+          return {
+            "VariableDeclarator:nth-child(2) Identifier"(node) {
+              matched.push(`nth:${(node as { name?: string }).name}`);
+            },
+            "ExpressionStatement + IfStatement ReturnStatement"() {
+              matched.push("adj:return");
+            },
+            "IfStatement:last-child ReturnStatement"() {
+              matched.push("last:return");
+            },
+            [`Literal[value<${overflowDigits}]`](node) {
+              matched.push(`inf:${String((node as { value?: unknown }).value)}`);
+            },
+          };
+        },
+      };
+
+      const tester = new RuleTester();
+      tester.run("descendant-fallback-ancestry", descendantRule, {
+        valid: ["const a = 1, b = second;\nfunction f(cond) { first(); if (cond) return 5; }\n"],
+        invalid: [],
+      });
+
+      expect(runCases()).toEqual([null]);
+      expect(matched).toEqual([
+        "inf:1",
+        "nth:b",
+        "nth:second",
+        "adj:return",
+        "last:return",
+        "inf:5",
+      ]);
+    });
+  });
 });
