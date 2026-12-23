@@ -38,9 +38,9 @@ pdf.mjs:
   sys deallocs: 1953
   sys alloc bytes: 5805440 # 5.81 MB
   sys peak growth: 3971318 # 3.97 MB
-  arena allocs: 10906
+  arena allocs: 10912
   arena reallocs: 1401
-  arena size: 5464768 # 5.46 MB
+  arena size: 5466384 # 5.47 MB
 
 antd.js:
   file size: 6686316 # 6.69 MB
@@ -49,9 +49,9 @@ antd.js:
   sys deallocs: 201
   sys alloc bytes: 35368452 # 35.37 MB
   sys peak growth: 21434374 # 21.43 MB
-  arena allocs: 102119
+  arena allocs: 102127
   arena reallocs: 9487
-  arena size: 40975320 # 40.98 MB
+  arena size: 40977688 # 40.98 MB
 
 binder.ts:
   file size: 193077 # 193.08 kB
