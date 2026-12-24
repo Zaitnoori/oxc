@@ -968,3 +968,41 @@ source: crates/oxc_linter/src/tester.rs
    ·             ─────────────────────────────────────────────────────────────────
    ╰────
   help: Add the entry to the Map initializer array.
+
+  ⚠ unicorn(no-immediate-mutation): Do not call `push()` immediately after initializing an array.
+   ╭─[no_immediate_mutation.tsx:1:46]
+ 1 │ switch (a) { case 1: b(); const array = [1]; array.push(2); c(); }
+   ·                                              ─────────────
+   ╰────
+  help: Move the elements from `push()` into the array initializer.
+
+  ⚠ unicorn(no-immediate-mutation): Do not call `push()` immediately after initializing an array.
+   ╭─[no_immediate_mutation.tsx:1:39]
+ 1 │ class A { static { const array = [1]; array.push(2); } }
+   ·                                       ─────────────
+   ╰────
+  help: Move the elements from `push()` into the array initializer.
+
+  ⚠ unicorn(no-immediate-mutation): Do not call `push()` immediately after initializing an array.
+   ╭─[no_immediate_mutation.tsx:1:42]
+ 1 │ () => { 'use strict'; const array = [1]; array.push(2); }
+   ·                                          ─────────────
+   ╰────
+  help: Move the elements from `push()` into the array initializer.
+
+  ⚠ unicorn(no-immediate-mutation): Do not call `push()` immediately after initializing an array.
+   ╭─[no_immediate_mutation.tsx:2:1]
+ 1 │ const a = [1]
+ 2 │ a.push(2)
+   · ─────────
+ 3 │ const b = [1]
+   ╰────
+  help: Move the elements from `push()` into the array initializer.
+
+  ⚠ unicorn(no-immediate-mutation): Do not call `push()` immediately after initializing an array.
+   ╭─[no_immediate_mutation.tsx:4:1]
+ 3 │ const b = [1]
+ 4 │ b.push(2)
+   · ─────────
+   ╰────
+  help: Move the elements from `push()` into the array initializer.

@@ -194,3 +194,24 @@ source: crates/oxc_linter/src/tester.rs
    ·     ────
    ╰────
   help: Merge with the previous call.
+
+  ⚠ unicorn(prefer-single-call): Do not call `Array#push()` multiple times.
+   ╭─[prefer_single_call.tsx:1:44]
+ 1 │ switch (a) { case 1: b(); foo.push(1); foo.push(2); }
+   ·                                            ────
+   ╰────
+  help: Merge with the previous call.
+
+  ⚠ unicorn(prefer-single-call): Do not call `Array#push()` multiple times.
+   ╭─[prefer_single_call.tsx:1:42]
+ 1 │ class A { static { b(); foo.push(1); foo.push(2); } }
+   ·                                          ────
+   ╰────
+  help: Merge with the previous call.
+
+  ⚠ unicorn(prefer-single-call): Do not call `Array#push()` multiple times.
+   ╭─[prefer_single_call.tsx:1:40]
+ 1 │ () => { 'use strict'; foo.push(1); foo.push(2); }
+   ·                                        ────
+   ╰────
+  help: Merge with the previous call.

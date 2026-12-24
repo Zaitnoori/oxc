@@ -126,7 +126,8 @@ impl Rule for NoImmediateMutation {
         };
 
         // Find the index of current statement
-        let Some(current_idx) = statements.iter().position(|stmt| stmt.span() == expr_stmt.span)
+        let Ok(current_idx) =
+            statements.binary_search_by_key(&expr_stmt.span.start, |stmt| stmt.span().start)
         else {
             return;
         };
@@ -866,6 +867,8 @@ fn test() {
         r#"const foo = new Foo();
             foo.bar = new Map([["foo", 1]]);
             foo.bar.set("bar", 2);"#,
+        "'use strict'; array.push(1);",
+        "const array = [1]; ;; array.push(2);",
     ];
 
     let fail = vec![
@@ -1150,6 +1153,10 @@ fn test() {
             cellOutputMappers.set('display_data', translateDisplayDataOutput);",
         "const cellOutputMappers = new Map<OutputType, (output: any) => NotebookCellOutput>;
             cellOutputMappers.set('display_data', translateDisplayDataOutput);",
+        "switch (a) { case 1: b(); const array = [1]; array.push(2); c(); }",
+        "class A { static { const array = [1]; array.push(2); } }",
+        "() => { 'use strict'; const array = [1]; array.push(2); }",
+        "const a = [1]\na.push(2)\nconst b = [1]\nb.push(2)",
     ];
 
     Tester::new(NoImmediateMutation::NAME, NoImmediateMutation::PLUGIN, pass, fail)

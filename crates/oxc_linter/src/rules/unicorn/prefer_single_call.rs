@@ -120,7 +120,8 @@ impl Rule for PreferSingleCall {
             _ => return,
         };
 
-        let Some(idx) = stmts.iter().position(|stmt| stmt.span() == curr_es.span) else {
+        let Ok(idx) = stmts.binary_search_by_key(&curr_es.span.start, |stmt| stmt.span().start)
+        else {
             return;
         };
         let Some(prev_stmt) = idx.checked_sub(1).and_then(|idx| stmts.get(idx)) else {
@@ -459,6 +460,10 @@ mod tests {
             "a[0].push(1); a[0].push(2);",
             // .add that is not classList.add.
             "foo.add(1); foo.add(2);",
+            // Not siblings.
+            "foo.push(1); { foo.push(2); }",
+            // Empty statement in between.
+            "foo.push(1); ;; foo.push(2);",
         ];
 
         let fail = vec![
@@ -508,6 +513,10 @@ mod tests {
             "arr.push(1); arr.push(arr[0]);",
             // P2: comment in the gap — autofix would silently drop it.
             "foo.push(1); // keep this\nfoo.push(2);",
+            // Other statement lists.
+            "switch (a) { case 1: b(); foo.push(1); foo.push(2); }",
+            "class A { static { b(); foo.push(1); foo.push(2); } }",
+            "() => { 'use strict'; foo.push(1); foo.push(2); }",
         ];
 
         let fix = vec![
