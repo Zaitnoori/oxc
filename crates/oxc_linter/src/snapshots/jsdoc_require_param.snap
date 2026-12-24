@@ -458,3 +458,10 @@ source: crates/oxc_linter/src/tester.rs
    ·                                     ───
    ╰────
   help: Add `@param` tag with name.
+
+  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
+   ╭─[require_param.tsx:1:50]
+ 1 │ function f(a) {} /** @param x */ function g(x, { y, z: [w] }, v = 1) {}
+   ·                                                  ─  ───────   ─
+   ╰────
+  help: Add `@param` tag with name.

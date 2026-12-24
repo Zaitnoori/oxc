@@ -125,8 +125,7 @@ impl Rule for RequireParam {
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
-        // Collected targets from `FormalParameters`
-        let params_to_check = match node.kind() {
+        let params = match node.kind() {
             AstKind::Function(func) if !func.is_typescript_syntax() => {
                 if self.0.interface_exempts_params_check
                     && (is_parent_fn_typed(func.node_id(), ctx)
@@ -135,7 +134,7 @@ impl Rule for RequireParam {
                     return;
                 }
 
-                collect_params(&func.params, self.0.use_default_object_properties)
+                &func.params
             }
             AstKind::ArrowFunctionExpression(arrow_func) => {
                 if self.0.interface_exempts_params_check
@@ -145,7 +144,7 @@ impl Rule for RequireParam {
                     return;
                 }
 
-                collect_params(&arrow_func.params, self.0.use_default_object_properties)
+                &arrow_func.params
             }
             // If not a function, skip
             _ => return,
@@ -160,6 +159,9 @@ impl Rule for RequireParam {
         let Some(jsdocs) = ctx.jsdoc().get_all_by_node(ctx.nodes(), func_def_node) else {
             return;
         };
+
+        // Collected targets from `FormalParameters`
+        let params_to_check = collect_params(params, config.use_default_object_properties);
 
         let settings = &ctx.settings().jsdoc;
 
@@ -1041,6 +1043,16 @@ fn test() {
         ("/** Registers a handler. */\nexport default new Handler(req => req.body);", None, None),
         ("/** Registers a handler. */\nexport default defineHandler((req => req.body));", None, None),
         ("/** Registers a handler. */\nexport default defineHandler([req => req.body]);", None, None),
+        (
+            "function f({ a, b: [c] }, d = 1, ...e) {} /** @param x */ function g(x) {}",
+            None,
+            None,
+        ),
+        (
+            "const f: F = (a) => {};",
+            Some(serde_json::json!([{ "interfaceExemptsParamsCheck": true }])),
+            None,
+        ),
     ];
 
     let fail = vec![
@@ -1740,6 +1752,7 @@ fn test() {
             None,
             None,
         ),
+        ("function f(a) {} /** @param x */ function g(x, { y, z: [w] }, v = 1) {}", None, None),
     ];
 
     Tester::new(RequireParam::NAME, RequireParam::PLUGIN, pass, fail).test_and_snapshot();
