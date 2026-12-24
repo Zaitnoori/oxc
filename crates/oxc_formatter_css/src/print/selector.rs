@@ -313,7 +313,7 @@ pub(super) fn write_interpolable_ident<'a>(
 /// Unlike the structurally-parsed positions, garbage mode prints degraded source verbatim,
 /// so the markers are recovered from the text here.
 /// A line break left in it is a string's or a comment's, which breaks no group as in [`value::write_attribute_str`].
-fn write_text_with_placeholders<'a>(
+pub(super) fn write_text_with_placeholders<'a>(
     source: &'a str,
     placeholder: Placeholder<'_>,
     f: &mut CssFormatter<'_, 'a>,
@@ -338,7 +338,7 @@ fn write_text_with_placeholders<'a>(
 /// `raw` split at its line breaks outside a string or a block comment (one in them stays in its line),
 /// each line through [`normalize_whitespace`].
 /// Source newlines are normalized to `\n` by `parse_stylesheet`, so splitting on `\n` is enough.
-fn collapsed_lines(raw: &str) -> Vec<String> {
+pub(super) fn collapsed_lines(raw: &str) -> Vec<String> {
     let mut lines = Vec::new();
     let (mut start, mut offset) = (0, 0);
     for (run, verbatim) in split_verbatim(raw) {

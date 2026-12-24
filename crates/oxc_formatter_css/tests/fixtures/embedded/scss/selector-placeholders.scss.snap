@@ -32,6 +32,23 @@ html {
   margin: 0;
 }
 
+/* A selector list led by a placeholder + pseudo-class whose later member is an
+   attribute selector NAMED by a placeholder: the selector grammar rejects the
+   name, so the statement rolls back into the declaration fallback — still
+   printed as the rule postcss reads (prelude near-verbatim, block formatted),
+   never as `${ph}: hover` (invalid CSS, #32180). */
+`oxfmt_css_12`:hover > &,
+[`oxfmt_css_13`] > & {
+  color: red;
+}
+`oxfmt_css_14`:focus,
+[`oxfmt_css_15`] {
+  color: red;
+}
+`oxfmt_css_16`:hover > &, [`oxfmt_css_17`] > & {
+  color: red;
+}
+
 ==================== Output ====================
 ------------------
 { printWidth: 80 }
@@ -67,6 +84,23 @@ html {
   margin: 0;
 }
 
+/* A selector list led by a placeholder + pseudo-class whose later member is an
+   attribute selector NAMED by a placeholder: the selector grammar rejects the
+   name, so the statement rolls back into the declaration fallback — still
+   printed as the rule postcss reads (prelude near-verbatim, block formatted),
+   never as `${ph}: hover` (invalid CSS, #32180). */
+`oxfmt_css_12`:hover > &,
+[`oxfmt_css_13`] > & {
+  color: red;
+}
+`oxfmt_css_14`:focus,
+[`oxfmt_css_15`] {
+  color: red;
+}
+`oxfmt_css_16`:hover > &, [`oxfmt_css_17`] > & {
+  color: red;
+}
+
 -------------------
 { printWidth: 100 }
 -------------------
@@ -99,6 +133,23 @@ a[data-x=`oxfmt_css_6`] {
 `oxfmt_css_10` `oxfmt_css_11`
 html {
   margin: 0;
+}
+
+/* A selector list led by a placeholder + pseudo-class whose later member is an
+   attribute selector NAMED by a placeholder: the selector grammar rejects the
+   name, so the statement rolls back into the declaration fallback — still
+   printed as the rule postcss reads (prelude near-verbatim, block formatted),
+   never as `${ph}: hover` (invalid CSS, #32180). */
+`oxfmt_css_12`:hover > &,
+[`oxfmt_css_13`] > & {
+  color: red;
+}
+`oxfmt_css_14`:focus,
+[`oxfmt_css_15`] {
+  color: red;
+}
+`oxfmt_css_16`:hover > &, [`oxfmt_css_17`] > & {
+  color: red;
 }
 
 ===================== End =====================

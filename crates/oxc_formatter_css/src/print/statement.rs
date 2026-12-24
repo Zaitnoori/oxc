@@ -1,7 +1,7 @@
 use cow_utils::CowUtils;
 use oxc_css_parser::ast::{
-    ComponentValue, Declaration, InterpolableIdent, QualifiedRule, SimpleBlock, Statement,
-    UnknownQualifiedRule,
+    ComponentValue, Declaration, InterpolableIdent, QualifiedRule, SassNestingDeclaration,
+    SimpleBlock, Statement, UnknownQualifiedRule,
 };
 
 use oxc_span::Span;
@@ -134,7 +134,11 @@ pub(super) fn write_statement_sequence_bounded<'a>(
             write!(f, text(source.slice_range(start, end)));
         } else if swallowed && let Statement::Declaration(decl) = stmt {
             // Inside a swallowed run: keep the source `;` instead of forcing one
-            write_declaration(decl, f);
+            if let Some(nesting) = placeholder_rule_misclassification(decl, f) {
+                write_misclassified_placeholder_rule(decl, nesting, f);
+            } else {
+                write_declaration(decl, f);
+            }
             if has_source_semicolon {
                 write!(f, ";");
             }
@@ -174,6 +178,10 @@ pub(super) fn write_statement<'a>(stmt: &Statement<'a>, f: &mut CssFormatter<'_,
         Statement::QualifiedRule(rule) => write_qualified_rule(rule, f),
         Statement::UnknownQualifiedRule(rule) => write_unknown_qualified_rule(rule, f),
         Statement::Declaration(decl) => {
+            if let Some(nesting) = placeholder_rule_misclassification(decl, f) {
+                write_misclassified_placeholder_rule(decl, nesting, f);
+                return;
+            }
             write_declaration(decl, f);
             if decl.name.has_placeholder() {
                 // A css-in-js `${foo}: ${bar}` declaration keeps the source `;`
@@ -277,6 +285,62 @@ pub(super) fn write_statement<'a>(stmt: &Statement<'a>, f: &mut CssFormatter<'_,
             write!(f, ";");
         }
     }
+}
+
+/// A css-in-js statement the parser fell back to a declaration for
+/// (`${A}:hover, [${B}] > & { … }`): `QualifiedRule::parse` rejects a
+/// placeholder-named attribute selector and rolls back, so the `:` of the
+/// pseudo-class lands in the declaration fallback as a property colon, which
+/// prints `${A}: hover` — invalid CSS.
+/// postcss reads the whole prelude as one rule selector, and Prettier prints a
+/// placeholder-containing selector near-verbatim (selector garbage mode).
+/// Detected only in the embedded template mode, where a typed placeholder
+/// exists at all, and only when the value ends in the rule's block
+/// (`SassNestingDeclaration`); a plain `${foo}: ${bar}` stays a declaration.
+fn placeholder_rule_misclassification<'a>(
+    decl: &Declaration<'a>,
+    f: &CssFormatter<'_, '_>,
+) -> Option<&'a SassNestingDeclaration<'a>> {
+    f.context().template_placeholder()?;
+    if !decl.name.has_placeholder()
+        || decl.important.is_some()
+        || decl.less_property_merge.is_some()
+    {
+        return None;
+    }
+    match decl.value.last() {
+        Some(ComponentValue::SassNestingDeclaration(nesting)) => Some(nesting),
+        _ => None,
+    }
+}
+
+/// The rule [`placeholder_rule_misclassification`] detected: the prelude prints
+/// like a placeholder-containing selector list (`write_selector_list`'s
+/// verbatim mode: each source line whitespace-collapsed, source line breaks
+/// kept, placeholders spliced back as markers), the block like any rule block.
+fn write_misclassified_placeholder_rule<'a>(
+    decl: &Declaration<'a>,
+    nesting: &SassNestingDeclaration<'a>,
+    f: &mut CssFormatter<'_, 'a>,
+) {
+    let placeholder = f
+        .context()
+        .template_placeholder()
+        .expect("checked by `placeholder_rule_misclassification`");
+    let source = f.context().source_text();
+    let start = decl.span().start;
+    let block_start = nesting.block.span.start;
+    // Comments inside the prelude are part of the verbatim text
+    let _ = f.context().comments().take_before(block_start);
+    let raw = source.slice_range(start, block_start);
+    for (line_idx, line) in selector::collapsed_lines(raw).iter().enumerate() {
+        if line_idx > 0 {
+            write!(f, hard_line_break());
+        }
+        selector::write_text_with_placeholders(f.allocator().alloc_str(line), placeholder, f);
+    }
+    write!(f, space());
+    write_block(&nesting.block, f);
 }
 
 /// Mirrors Prettier's `css-rule`.
