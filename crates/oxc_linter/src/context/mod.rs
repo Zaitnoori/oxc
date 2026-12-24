@@ -270,10 +270,17 @@ impl<'a> LintContext<'a> {
         message.error = message
             .error
             .with_error_code(self.current_plugin_display_name, self.current_rule_name)
-            .with_url(format!(
-                "{}/{}/{}.html",
-                WEBSITE_BASE_RULES_URL, self.current_plugin_name, self.current_rule_name
-            ));
+            .with_url(
+                [
+                    WEBSITE_BASE_RULES_URL,
+                    "/",
+                    self.current_plugin_name,
+                    "/",
+                    self.current_rule_name,
+                    ".html",
+                ]
+                .concat(),
+            );
         if message.error.severity != self.severity {
             message.error = message.error.with_severity(self.severity);
         }
