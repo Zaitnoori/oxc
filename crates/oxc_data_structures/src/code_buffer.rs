@@ -624,7 +624,7 @@ impl CodeBuffer {
             self.buf.set_len(new_len);
         }
 
-        for str in strings {
+        let mut write_str = |str: &str| {
             let src_ptr = str.as_ptr();
             let len = str.len();
 
@@ -645,6 +645,20 @@ impl CodeBuffer {
             // SAFETY: We allocated sufficient capacity for all the strings concatenated.
             // So `dst_ptr.add(len)` cannot go out of bounds.
             dst_ptr = unsafe { dst_ptr.add(len) };
+        };
+
+        // Unroll the loop by hand. For long arrays, compiler does not unroll it by itself,
+        // and would then check the lengths of static strings at run time.
+        macro_rules! write_strs {
+            ($($index:literal)*) => {
+                $(if $index < N {
+                    write_str(strings[$index]);
+                })*
+            };
+        }
+        write_strs!(0 1 2 3 4 5 6 7 8 9);
+        for str in strings.iter().skip(10) {
+            write_str(str);
         }
 
         debug_assert_eq!(dst_ptr as usize - start_ptr as usize, total_strings_len);
@@ -978,10 +992,8 @@ mod test {
         code.print_strs_array(["", "foo", "", "bar", "", "qux", ""]);
         assert_eq!(String::from(code), "foobarqux");
 
-        // Strings of every length copied without `memcpy`, and longer
         let text = "abcdefghijklmnopqrstuvwxyzABCDEFG";
         for n in 0..=text.len() {
-            // Enough spare capacity, exact capacity, and none
             for capacity in [64, n + 6, 1] {
                 let mut code = CodeBuffer::with_capacity(capacity);
                 code.print_str("x");
@@ -989,6 +1001,10 @@ mod test {
                 assert_eq!(code.as_str(), format!("xé{}⚓", &text[..n]));
             }
         }
+
+        let mut code = CodeBuffer::new();
+        code.print_strs_array(["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "", "lm"]);
+        assert_eq!(code.as_str(), "abcdefghijklm");
     }
 
     #[test]
