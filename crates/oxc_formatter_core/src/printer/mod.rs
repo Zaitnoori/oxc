@@ -919,12 +919,10 @@ impl<'a> Printer<'a> {
         invalid_end_tag(TagKind::Entry, stack.top_kind())
     }
 
-    /// Prints `indention` (prefix chain, indent levels, align spaces) and adds its width to the current line.
-    #[inline]
-    fn print_indention(&mut self, indention: Indention) {
-        if indention.is_empty() {
-            return;
-        }
+    /// Prints the pending indention (prefix chain, indent levels, align spaces) and adds its width to the current line.
+    #[inline(never)]
+    fn flush_pending_indention(&mut self) {
+        let indention = std::mem::take(&mut self.state.pending_indent);
         self.state.line_width +=
             indention.width(&self.state.prefix_nodes, self.options.indent_width());
         if indention.prefix.is_some() {
@@ -1045,10 +1043,12 @@ impl<'a> Printer<'a> {
     }
 
     /// Materializes the pending indention and pending space before printing visible content.
-    #[inline]
+    // Inlined up to the check: most texts continue a line, with no indention pending
+    #[inline(always)]
     fn flush_pending_indention_and_space(&mut self) {
-        let pending_indent = std::mem::take(&mut self.state.pending_indent);
-        self.print_indention(pending_indent);
+        if !self.state.pending_indent.is_empty() {
+            self.flush_pending_indention();
+        }
 
         if self.state.pending_space {
             // SAFETY: `' '` is an valid ASCII character
@@ -1072,27 +1072,7 @@ impl<'a> Printer<'a> {
             }
             Text::Text { text, width } => {
                 if width.is_multiline() {
-                    let line_break_position = text.find('\n').unwrap_or(text.len());
-                    let (first_line, remaining) = text.split_at(line_break_position);
-                    self.state.buffer.print_str_short(first_line);
-                    self.state.line_width += width.value() as usize;
-                    // Inside an `embedded_root`, each newline is a literal line to the embedding's indention,
-                    // elsewhere it prints as is (column 0)
-                    if let Some(root) = self.state.text_root() {
-                        for line in remaining.split('\n').skip(1) {
-                            self.print_literal_line(root);
-                            if !line.is_empty() {
-                                self.flush_pending_indention_and_space();
-                                for char in line.chars() {
-                                    self.print_char(char);
-                                }
-                            }
-                        }
-                    } else {
-                        for char in remaining.chars() {
-                            self.print_char(char);
-                        }
-                    }
+                    self.print_multiline_text(text, width);
                 } else {
                     self.state.buffer.print_str_short(text);
                     self.state.line_width += width.value() as usize;
@@ -1101,6 +1081,32 @@ impl<'a> Printer<'a> {
         }
 
         self.state.has_empty_line = false;
+    }
+
+    // Out of line: rare, and `print_text` runs for every text
+    #[inline(never)]
+    fn print_multiline_text(&mut self, text: &str, width: TextWidth) {
+        let line_break_position = text.find('\n').unwrap_or(text.len());
+        let (first_line, remaining) = text.split_at(line_break_position);
+        self.state.buffer.print_str_short(first_line);
+        self.state.line_width += width.value() as usize;
+        // Inside an `embedded_root`, each newline is a literal line to the embedding's indention,
+        // elsewhere it prints as is (column 0)
+        if let Some(root) = self.state.text_root() {
+            for line in remaining.split('\n').skip(1) {
+                self.print_literal_line(root);
+                if !line.is_empty() {
+                    self.flush_pending_indention_and_space();
+                    for char in line.chars() {
+                        self.print_char(char);
+                    }
+                }
+            }
+        } else {
+            for char in remaining.chars() {
+                self.print_char(char);
+            }
+        }
     }
 
     fn print_char(&mut self, char: char) {
@@ -3159,6 +3165,26 @@ two lines`,
         );
 
         assert_eq!("[\n\t'a',\n\t\'b',\n\t\'c',\n\t'd',\n]", result.as_code());
+    }
+
+    #[test]
+    fn align_keeps_its_spaces_after_the_tabs_of_an_indent() {
+        let allocator = Allocator::default();
+        let result = format_simple_with_options(
+            &allocator,
+            &format_args!(
+                token("a"),
+                indent(&align(
+                    3,
+                    &format_args!(hard_line_break(), token("b"), empty_line(), token("c"))
+                )),
+                hard_line_break(),
+                token("d")
+            ),
+            PrinterOptions { indent_style: IndentStyle::Tab, ..PrinterOptions::default() },
+        );
+
+        assert_eq!("a\n\t   b\n\n\t   c\nd", result.as_code());
     }
 
     #[test]
