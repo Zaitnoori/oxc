@@ -309,6 +309,10 @@ impl<'a> Comments<'a> {
     #[inline]
     pub fn comments_after(&self, pos: u32) -> &'a [Comment] {
         let comments = self.unprinted_comments();
+        // The cursor is usually there already: the comments before the node being printed are printed
+        if comments.first().is_none_or(|c| c.span.end >= pos) {
+            return comments;
+        }
         &comments[comments.partition_point(|c| c.span.end < pos)..]
     }
 
