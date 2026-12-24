@@ -357,6 +357,14 @@ impl<'a> SemanticBuilder<'a> {
             (stats_with_excess, Some(stats))
         };
         self.node_store.prepare(stats.nodes as usize, &program.comments);
+        // Upper estimates. Typical source has 0.1 - 0.25 blocks and 0.2 - 0.75 edges per AST node.
+        #[cfg(feature = "cfg")]
+        if let Some(cfg) = &mut self.cfg {
+            let nodes = stats.nodes as usize;
+            cfg.basic_blocks.reserve(nodes / 4);
+            cfg.graph.reserve_nodes(nodes / 4);
+            cfg.graph.reserve_edges(nodes / 4 * 3);
+        }
         // `self.scoping` is still empty at this point. Replace it with one which has capacity for
         // everything we're about to add, including an arena of appropriate size.
         self.scoping = Scoping::with_capacity(
