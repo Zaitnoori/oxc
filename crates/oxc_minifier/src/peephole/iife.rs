@@ -21,6 +21,21 @@ use crate::{
 use super::PeepholeOptimizations;
 
 impl<'a> PeepholeOptimizations {
+    #[inline]
+    pub(super) fn is_iife(expr: &Expression<'a>) -> bool {
+        matches!(expr, Expression::CallExpression(call) if call.callee.is_function())
+    }
+
+    /// Whether `stmt` has one of the shapes that [`Self::take_iife_block`] can rewrite.
+    #[inline]
+    pub(super) fn is_iife_statement(stmt: &Statement<'a>) -> bool {
+        match stmt {
+            Statement::ExpressionStatement(stmt) => Self::is_iife(&stmt.expression),
+            Statement::ReturnStatement(stmt) => stmt.argument.as_ref().is_some_and(Self::is_iife),
+            _ => false,
+        }
+    }
+
     /// Seed parameter constants before traversing an immediately invoked function.
     /// The arguments stay at the call site, preserving their evaluation order.
     #[inline(never)]

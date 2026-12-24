@@ -319,6 +319,31 @@ fn iife_scope_is_dissolved_in_the_same_pass() {
 }
 
 #[test]
+fn unwrap_iife_with_folded_callee() {
+    let options = CompressOptions::smallest();
+    test_options_with_iterations("use((0, () => a())())", "use(a())", 1, &options);
+    test_options_with_iterations(
+        "use((true && function() { a(); return b() })())",
+        "use((a(), b()))",
+        1,
+        &options,
+    );
+    test_options_with_iterations(
+        "(true && (() => { let x = read(); log(x, x) }))()",
+        "{ let x = read(); log(x, x) }",
+        1,
+        &options,
+    );
+}
+
+#[test]
+fn unwrap_optional_call_iife() {
+    test("(() => {})?.()", "");
+    test("use((() => a())?.())", "use(a())");
+    test("(() => { let x = read(); log(x, x) })?.()", "{ let x = read(); log(x, x) }");
+}
+
+#[test]
 fn function_iife_scope() {
     test_same("use((function f() { return f })())");
     test_same("use((function f() { return () => f })())");

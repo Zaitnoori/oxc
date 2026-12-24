@@ -918,6 +918,9 @@ fn preserve_iife_in_dce_mode() {
     test_same("export const x = (() => { foo(); })();");
     test_same("export const x = (() => { return foo(); })();");
 
+    // Folding the callee can expose a fully-empty IIFE.
+    test("export const x = (0, () => {})();", "export const x = void 0;");
+
     // A non-pure IIFE with a provably side-effect-free body is also preserved
     // in DCE-only mode even when its result is unused. The body analysis that
     // proves it droppable runs only under full minification.

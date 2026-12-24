@@ -583,8 +583,12 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 Statement::ImportDeclaration(_) => Self::remove_unused_import_specifiers(stmt, ctx),
                 _ => {}
             }
-            Self::try_fold_expression_stmt(stmt, ctx);
-            if let Some(block) = Self::take_iife_block(stmt, ctx.current_scope_id(), ctx) {
+            if matches!(stmt, Statement::ExpressionStatement(_)) {
+                Self::try_fold_expression_stmt(stmt, ctx);
+            }
+            if Self::is_iife_statement(stmt)
+                && let Some(block) = Self::take_iife_block(stmt, ctx.current_scope_id(), ctx)
+            {
                 ctx.replace_statement(stmt, block);
             }
         }
@@ -659,7 +663,10 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     }
 
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        Self::unwrap_iife_with_local(expr, ctx);
+        // This hook runs for every expression, so test the callee before the out-of-line call.
+        if Self::is_iife(expr) {
+            Self::unwrap_iife_with_local(expr, ctx);
+        }
     }
 
     fn exit_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -690,7 +697,9 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 Expression::ChainExpression(_) => Self::fold_chain_expr(expr, ctx),
                 Expression::CallExpression(_) => {
                     Self::fold_call_expression(expr, ctx);
-                    Self::substitute_iife_call(expr, ctx);
+                    if Self::is_iife(expr) {
+                        Self::substitute_iife_call(expr, ctx);
+                    }
                     Self::remove_dead_code_call_expression(expr, ctx);
                 }
                 Expression::ConditionalExpression(_) => {
@@ -764,7 +773,9 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 }
                 Expression::CallExpression(_) => {
                     Self::fold_call_expression(expr, ctx);
-                    Self::substitute_iife_call(expr, ctx);
+                    if Self::is_iife(expr) {
+                        Self::substitute_iife_call(expr, ctx);
+                    }
                     Self::remove_dead_code_call_expression(expr, ctx);
                     InlineFunction::inline(expr, ctx);
                     Self::replace_concat_chain(expr, ctx);
@@ -815,7 +826,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     }
 
     fn enter_call_expression(&mut self, e: &mut CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
-        if !ctx.is_tree_shake_only() {
+        if e.callee.is_function() && !ctx.is_tree_shake_only() {
             Self::init_iife_parameter_values(e, ctx);
         }
     }
