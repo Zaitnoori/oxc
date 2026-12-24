@@ -447,22 +447,6 @@ impl CodeBuffer {
             code_buffer.buf.extend_from_slice(bytes);
         }
 
-        /// Copies `size_of::<T>()` bytes at `0` and at `n - size_of::<T>()`, which covers all `n` bytes.
-        ///
-        /// # SAFETY
-        /// `size_of::<T>() <= n`, `src` is readable and `dst` is writable for `n` bytes.
-        #[inline]
-        unsafe fn copy_overlapping<T: Copy>(src: *const u8, dst: *mut u8, n: usize) {
-            let tail = n - size_of::<T>();
-            // SAFETY: Both copies are within the first `n` bytes of `src` and `dst`
-            unsafe {
-                dst.cast::<T>().write_unaligned(src.cast::<T>().read_unaligned());
-                dst.add(tail)
-                    .cast::<T>()
-                    .write_unaligned(src.add(tail).cast::<T>().read_unaligned());
-            }
-        }
-
         let n = bytes.len();
         let len = self.len();
         if n > 16 || self.capacity() - len < n {
@@ -470,21 +454,10 @@ impl CodeBuffer {
             return;
         }
 
-        let src = bytes.as_ptr();
-        // SAFETY: There are at least `n` bytes spare capacity after `len`,
-        // and each copy is no wider than `n`.
+        // SAFETY: `n <= 16`, and there are at least `n` bytes spare capacity after `len`.
         // The caller guarantees that the buffer stays valid UTF-8.
         unsafe {
-            let dst = self.buf.as_mut_ptr().add(len);
-            if n >= 8 {
-                copy_overlapping::<u64>(src, dst, n);
-            } else if n >= 4 {
-                copy_overlapping::<u32>(src, dst, n);
-            } else if n >= 2 {
-                copy_overlapping::<u16>(src, dst, n);
-            } else if n == 1 {
-                *dst = *src;
-            }
+            copy_short(bytes.as_ptr(), self.buf.as_mut_ptr().add(len), n);
             self.buf.set_len(len + n);
         }
     }
@@ -607,10 +580,10 @@ impl CodeBuffer {
             total_len.checked_add(len).unwrap()
         });
 
-        // Do actual pushing of the strings into `buf` in a separate function, to ensure that `print_strs_array`
-        // is inlined, so that compiler has knowledge to remove the overflow checks above.
-        // When some of `strings` are static, this function is usually only a few instructions.
-        // Compiler can choose whether or not to inline `print_strs_array_with_total_len`.
+        // Do actual pushing of the strings into `buf` in a separate function, which is always inlined too.
+        // Compiler then knows the lengths of the static strings, so it removes the length checks for them,
+        // and writes each short one with 1 or 2 stores.
+        // Compiler would not inline it by itself, as it estimates the cost with all the checks in place.
         // SAFETY: `total_strings_len` has been calculated correctly above.
         unsafe { self.print_strs_array_with_total_len(strings, total_strings_len) }
     }
@@ -619,6 +592,8 @@ impl CodeBuffer {
     ///
     /// # SAFETY
     /// `total_strings_len` must be the total length of all `strings` concatenated.
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
     unsafe fn print_strs_array_with_total_len<const N: usize>(
         &mut self,
         strings: [&str; N],
@@ -659,7 +634,13 @@ impl CodeBuffer {
             // for all the strings. So is `dst_ptr + len`.
             // `u8` has no alignment requirements, so `src_ptr` and `dst_ptr` are sufficiently aligned.
             // No overlapping, because we're copying from an existing `&str` to newly reserved space in `buf`.
-            unsafe { ptr::copy_nonoverlapping(src_ptr, dst_ptr, len) };
+            unsafe {
+                if len <= 16 {
+                    copy_short(src_ptr, dst_ptr, len);
+                } else {
+                    ptr::copy_nonoverlapping(src_ptr, dst_ptr, len);
+                }
+            }
 
             // SAFETY: We allocated sufficient capacity for all the strings concatenated.
             // So `dst_ptr.add(len)` cannot go out of bounds.
@@ -828,6 +809,42 @@ impl CodeBuffer {
     }
 }
 
+/// Copy `n` bytes from `src` to `dst` with at most two overlapping loads and stores of the same width,
+/// instead of a `memcpy` call.
+///
+/// # SAFETY
+/// `n <= 16`, `src` is readable and `dst` is writable for `n` bytes, and the two do not overlap.
+#[inline]
+unsafe fn copy_short(src: *const u8, dst: *mut u8, n: usize) {
+    /// Copies `size_of::<T>()` bytes at `0` and at `n - size_of::<T>()`, which covers all `n` bytes
+    /// if `n <= 2 * size_of::<T>()`.
+    ///
+    /// # SAFETY
+    /// `size_of::<T>() <= n`, `src` is readable and `dst` is writable for `n` bytes.
+    #[inline]
+    unsafe fn copy_overlapping<T: Copy>(src: *const u8, dst: *mut u8, n: usize) {
+        let tail = n - size_of::<T>();
+        // SAFETY: Both copies are within the first `n` bytes of `src` and `dst`
+        unsafe {
+            dst.cast::<T>().write_unaligned(src.cast::<T>().read_unaligned());
+            dst.add(tail).cast::<T>().write_unaligned(src.add(tail).cast::<T>().read_unaligned());
+        }
+    }
+
+    // SAFETY: Each copy is no wider than `n`, and caller guarantees that `n` bytes can be copied
+    unsafe {
+        if n >= 8 {
+            copy_overlapping::<u64>(src, dst, n);
+        } else if n >= 4 {
+            copy_overlapping::<u32>(src, dst, n);
+        } else if n >= 2 {
+            copy_overlapping::<u16>(src, dst, n);
+        } else if n == 1 {
+            *dst = *src;
+        }
+    }
+}
+
 impl AsRef<[u8]> for CodeBuffer {
     #[inline]
     fn as_ref(&self) -> &[u8] {
@@ -960,6 +977,18 @@ mod test {
         let mut code = CodeBuffer::new();
         code.print_strs_array(["", "foo", "", "bar", "", "qux", ""]);
         assert_eq!(String::from(code), "foobarqux");
+
+        // Strings of every length copied without `memcpy`, and longer
+        let text = "abcdefghijklmnopqrstuvwxyzABCDEFG";
+        for n in 0..=text.len() {
+            // Enough spare capacity, exact capacity, and none
+            for capacity in [64, n + 6, 1] {
+                let mut code = CodeBuffer::with_capacity(capacity);
+                code.print_str("x");
+                code.print_strs_array(["é", &text[..n], "⚓"]);
+                assert_eq!(code.as_str(), format!("xé{}⚓", &text[..n]));
+            }
+        }
     }
 
     #[test]
