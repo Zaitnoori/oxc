@@ -123,7 +123,26 @@ impl<'a> PeepholeOptimizations {
         ctx.replace_expression(expr, changed);
     }
 
+    #[inline]
     pub fn fold_call_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+        let Expression::CallExpression(e) = expr else { return };
+        let may_be_number = match &e.callee {
+            Expression::Identifier(ident) => ident.name == "Number",
+            Expression::StaticMemberExpression(_)
+            | Expression::ComputedMemberExpression(_)
+            | Expression::CallExpression(_)
+            | Expression::FunctionExpression(_)
+            | Expression::ArrowFunctionExpression(_) => false,
+            // `is_global_expr` looks through some kinds, such as parentheses.
+            _ => true,
+        };
+        if may_be_number {
+            Self::fold_number_call(expr, ctx);
+        }
+    }
+
+    #[inline(never)]
+    fn fold_number_call(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::CallExpression(e) = expr else { return };
         if !ctx.is_global_expr("Number", &e.callee) {
             return;

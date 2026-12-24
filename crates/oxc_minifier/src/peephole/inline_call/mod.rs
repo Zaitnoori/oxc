@@ -315,6 +315,7 @@ impl<'a> InlineFunction<'a> {
         Self::plan_call(call, ctx);
     }
 
+    #[inline]
     fn plan_call(
         call: &CallExpression<'a>,
         ctx: &mut TraverseCtx<'a>,
@@ -323,6 +324,15 @@ impl<'a> InlineFunction<'a> {
             return None;
         }
         let Expression::Identifier(id) = &call.callee else { return None };
+        Self::plan_identifier_call(id, call, ctx)
+    }
+
+    #[inline(never)]
+    fn plan_identifier_call(
+        id: &IdentifierReference<'a>,
+        call: &CallExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> Option<&'a Expression<'a>> {
         let symbol = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
         let plan = ctx.state.symbols.inline_functions.get(&symbol)?;
         if plan.identity == Identity::Preserve

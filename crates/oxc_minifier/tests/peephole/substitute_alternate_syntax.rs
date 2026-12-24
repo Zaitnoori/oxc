@@ -189,6 +189,10 @@ fn test_fold_literal_array_constructors() {
     test("x = Array()", "x = []");
     // do not fold optional chains
     test_same("x = Array?.()");
+    test("x = window.Array()", "x = []");
+    test("x = new window.Array(2)", "x = [,,]");
+    test_same("x = window.Map()");
+    test_same("x = function(Array) { return [Array(1, 2), new Array(1, 2)] }");
 
     // One argument
     test("x = new Array(0)", "x = []");

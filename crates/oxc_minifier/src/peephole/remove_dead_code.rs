@@ -706,7 +706,17 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
+    #[inline]
     pub fn remove_dead_code_call_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+        if let Expression::CallExpression(e) = expr
+            && matches!(&e.callee, Expression::Identifier(_) | Expression::FunctionExpression(_))
+        {
+            Self::remove_dead_code_call(expr, ctx);
+        }
+    }
+
+    #[inline(never)]
+    fn remove_dead_code_call(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::CallExpression(e) = expr else { return };
         let returns_undefined = match &e.callee {
             Expression::Identifier(ident) => {

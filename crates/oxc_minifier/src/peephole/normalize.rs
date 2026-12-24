@@ -424,20 +424,28 @@ impl<'a> Normalize {
         Some(ctx.value_to_expr(e.object.span(), ConstantValue::Number(f64::NAN)))
     }
 
+    #[inline]
     pub(crate) fn set_no_side_effects_to_call_expr(
         call_expr: &mut CallExpression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        if !call_expr.pure && !ctx.scoping().no_side_effects().is_empty() {
+            Self::apply_no_side_effects_annotation(call_expr, ctx);
+        }
+    }
+
+    #[inline(never)]
+    fn apply_no_side_effects_annotation(
+        call_expr: &mut CallExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
         let scoping = ctx.scoping();
-        let no_side_effects = scoping.no_side_effects();
         // Apply `/* #__NO_SIDE_EFFECTS__ */`
         // The annotation only describes the function value at declaration, so a call
         // cannot be treated as pure when the binding is reassigned to another value.
-        if !call_expr.pure
-            && !no_side_effects.is_empty()
-            && let Some(ident) = call_expr.callee.get_identifier_reference()
+        if let Some(ident) = call_expr.callee.get_identifier_reference()
             && let Some(symbol_id) = scoping.get_reference(ident.reference_id()).symbol_id()
-            && no_side_effects.contains(&symbol_id)
+            && scoping.no_side_effects().contains(&symbol_id)
             && !scoping.symbol_is_mutated(symbol_id)
         {
             call_expr.pure = true;

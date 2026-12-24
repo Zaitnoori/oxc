@@ -1007,10 +1007,28 @@ impl<'a> PeepholeOptimizations {
 
     /// `window.Object()`, `new Object()`, `Object()`  -> `{}`
     /// `window.Array()`, `new Array()`, `Array()`  -> `[]`
+    #[inline]
     pub fn substitute_object_or_array_constructor(
         expr: &mut Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        let callee = match expr {
+            Expression::NewExpression(new) => &new.callee,
+            Expression::CallExpression(call) => &call.callee,
+            _ => return,
+        };
+        let name = match callee {
+            Expression::StaticMemberExpression(member) => member.property.name,
+            Expression::Identifier(id) => id.name,
+            _ => return,
+        };
+        if matches!(name.as_str(), "Array" | "Object") {
+            Self::replace_object_or_array_constructor(expr, ctx);
+        }
+    }
+
+    #[inline(never)]
+    fn replace_object_or_array_constructor(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let (span, callee, args, is_new) = match expr {
             Expression::NewExpression(new) => {
                 let new = new.as_mut();
@@ -1169,7 +1187,20 @@ impl<'a> PeepholeOptimizations {
     }
 
     // <https://github.com/swc-project/swc/blob/4e2dae558f60a9f5c6d2eac860743e6c0b2ec562/crates/swc_ecma_minifier/src/compress/pure/properties.rs>
+    #[inline]
     fn try_compress_property_key(key: &mut PropertyKey<'a>, ctx: &mut TraverseCtx<'a>) {
+        if matches!(
+            key,
+            PropertyKey::NumericLiteral(_)
+                | PropertyKey::StringLiteral(_)
+                | PropertyKey::StaticStringLiteral(_)
+        ) {
+            Self::compress_literal_property_key(key, ctx);
+        }
+    }
+
+    #[inline(never)]
+    fn compress_literal_property_key(key: &mut PropertyKey<'a>, ctx: &mut TraverseCtx<'a>) {
         match key {
             // `-2`, `-0`, `Infinity` and `NaN` are not valid literal keys, so they keep their brackets.
             PropertyKey::NumericLiteral(n) if n.value.is_finite() && n.value.is_sign_positive() => {
@@ -1210,7 +1241,15 @@ impl<'a> PeepholeOptimizations {
 
     // `foo(...[1,2,3])` -> `foo(1,2,3)`
     // `new Foo(...[1,2,3])` -> `new Foo(1,2,3)`
+    #[inline]
     fn try_flatten_arguments(args: &mut ArenaVec<'a, Argument<'a>>, ctx: &mut TraverseCtx<'a>) {
+        if args.iter().any(Argument::is_spread) {
+            Self::flatten_spread_arguments(args, ctx);
+        }
+    }
+
+    #[inline(never)]
+    fn flatten_spread_arguments(args: &mut ArenaVec<'a, Argument<'a>>, ctx: &mut TraverseCtx<'a>) {
         Self::flatten_spreads(args, ctx, |arg| {
             let Argument::SpreadElement(spread) = arg else { return None };
             let Expression::ArrayExpression(array) = &mut spread.argument else { return None };
@@ -1506,7 +1545,23 @@ impl<'a> PeepholeOptimizations {
     /// - `-(a, b)` -> `a, -b`
     /// - `await (a, b)` -> `a, await b`
     /// - `yield (a, b)` -> `a, yield b`
+    #[inline]
     pub fn fold_sequence_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+        let operand = match expr {
+            Expression::BinaryExpression(e) => Some(&e.left),
+            Expression::LogicalExpression(e) => Some(&e.left),
+            Expression::UnaryExpression(e) => Some(&e.argument),
+            Expression::AwaitExpression(e) => Some(&e.argument),
+            Expression::YieldExpression(e) => e.argument.as_ref(),
+            _ => None,
+        };
+        if matches!(operand, Some(Expression::SequenceExpression(_))) {
+            Self::fold_sequence_operand(expr, ctx);
+        }
+    }
+
+    #[inline(never)]
+    fn fold_sequence_operand(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let argument = match expr {
             Expression::BinaryExpression(binary_expr) => &mut binary_expr.left,
             Expression::LogicalExpression(logical_expr) => &mut logical_expr.left,
