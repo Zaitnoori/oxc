@@ -426,7 +426,9 @@ impl<'a> Traverse<'a, TransformState<'a>> for ArrowFunctionConverter<'a> {
             Expression::AssignmentExpression(assignment) => {
                 self.transform_assignment_expression_for_super(assignment, ctx)
             }
-            match_member_expression!(Expression) => {
+            // Do this check here rather than in `transform_member_expression_for_super`
+            // so that the fast path for "no transform required" doesn't require a function call
+            match_member_expression!(Expression) if *self.super_needs_transform_stack.last() => {
                 self.transform_member_expression_for_super(expr, None, ctx)
             }
             Expression::ArrowFunctionExpression(arrow)
@@ -779,9 +781,7 @@ impl<'a> ArrowFunctionConverter<'a> {
         assign_value: Option<&mut Expression<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        if !*self.super_needs_transform_stack.last() {
-            return None;
-        }
+        debug_assert!(*self.super_needs_transform_stack.last());
 
         let super_methods = self.super_methods_stack.last_mut();
 
