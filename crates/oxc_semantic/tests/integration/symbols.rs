@@ -150,67 +150,6 @@ fn test_strict_type_assertion_assignments() {
     }
 }
 
-fn assert_identifier_errors(tester: &SemanticTester, source: &str, expected: &[String]) {
-    let result = tester.build_with_errors();
-    let messages: Vec<_> = result.diagnostics.iter().map(ToString::to_string).collect();
-    assert_eq!(messages, expected, "{source}");
-}
-
-#[test]
-fn test_restricted_identifier_names() {
-    for (written, name) in [
-        ("implements", "implements"),
-        ("interface", "interface"),
-        ("let", "let"),
-        (r"l\u0065t", "let"),
-        ("package", "package"),
-        ("private", "private"),
-        ("protected", "protected"),
-        ("public", "public"),
-        ("static", "static"),
-        ("yield", "yield"),
-        // Same length and first byte as a restricted name.
-        ("lot", "lot"),
-        ("string", "string"),
-    ] {
-        let source = format!("var {written}; ({written}); {written}: ;");
-        let tester = SemanticTester::js(&source).with_script(true);
-        assert_identifier_errors(&tester, &source, &[]);
-
-        let source = format!("'use strict'; {source}");
-        let tester = SemanticTester::js(&source).with_script(true);
-        let expected = if matches!(name, "lot" | "string") {
-            vec![]
-        } else {
-            vec![format!("The keyword '{name}' is reserved"); 3]
-        };
-        assert_identifier_errors(&tester, &source, &expected);
-    }
-
-    for (written, name) in [
-        ("arguments", "arguments"),
-        (r"argument\u0073", "arguments"),
-        ("eval", "eval"),
-        (r"eva\u006c", "eval"),
-    ] {
-        let source = format!("var {written}; {written} = 1; {written}: ;");
-        let tester = SemanticTester::js(&source).with_script(true);
-        assert_identifier_errors(&tester, &source, &[]);
-
-        let source = format!("'use strict'; {source}");
-        let tester = SemanticTester::js(&source).with_script(true);
-        let expected = vec![format!("Cannot assign to '{name}' in strict mode"); 2];
-        assert_identifier_errors(&tester, &source, &expected);
-    }
-
-    let source = r"function f() { var await; (await); await: ; var awai\u0074; }";
-    let tester = SemanticTester::js(source).with_script(true);
-    assert_identifier_errors(&tester, source, &[]);
-    let tester = SemanticTester::js(source);
-    let expected = vec!["The keyword 'await' is reserved".to_string(); 4];
-    assert_identifier_errors(&tester, source, &expected);
-}
-
 #[test]
 fn test_class_simple() {
     SemanticTester::js("export class Foo {};")

@@ -94,7 +94,6 @@ fn edge_from_reachable_block_updates_target_reachability() {
     cfg.add_edge(source, target, EdgeType::Normal);
     assert!(!cfg.basic_block(target).is_unreachable());
 
-    // A block which contains an `Unreachable` instruction stays unreachable.
     cfg.append_unreachable();
     let target = cfg.current_node_ix;
     cfg.add_edge(source, target, EdgeType::Normal);
