@@ -1323,6 +1323,8 @@ fn test_fold_string_length() {
     // Can fold basic strings.
     fold("x = ''.length", "x = 0");
     fold("x = '123'.length", "x = 3");
+    fold("x = '123'?.length", "x = 3");
+    fold_same("x = a.b.length");
 
     // Test Unicode escapes are accounted for.
     fold("x = '123\\u01dc'.length", "x = 4");

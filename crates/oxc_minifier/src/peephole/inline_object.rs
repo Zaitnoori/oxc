@@ -273,15 +273,27 @@ impl<'a> PeepholeOptimizations {
         Some(value.take_in(ctx))
     }
 
+    #[inline]
     pub(super) fn visit_object_member(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        if ctx.state.symbols.object_reads.is_empty() {
-            return;
+        if !ctx.state.symbols.object_reads.is_empty()
+            && Self::object_member(expr)
+                .is_some_and(|member| member.object().is_identifier_reference())
+        {
+            Self::visit_identifier_member(expr, ctx);
         }
-        let member = match expr {
+    }
+
+    #[inline]
+    fn object_member<'b>(expr: &'b Expression<'a>) -> Option<&'b MemberExpression<'a>> {
+        match expr {
             Expression::ChainExpression(chain) => chain.expression.as_member_expression(),
             _ => expr.as_member_expression(),
-        };
-        let Some(member) = member else { return };
+        }
+    }
+
+    #[inline(never)]
+    fn visit_identifier_member(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+        let Some(member) = Self::object_member(expr) else { return };
         let Expression::Identifier(ident) = member.object() else { return };
         let Some(object) = ObjectReads::for_reference(ident, ctx) else { return };
         let Some(name) = Self::object_member_key(member) else { return };

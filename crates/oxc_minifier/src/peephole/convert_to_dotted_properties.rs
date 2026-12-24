@@ -14,6 +14,7 @@ impl<'a> PeepholeOptimizations {
     ///
     /// `foo['bar']` -> `foo.bar`
     /// `foo?.['bar']` -> `foo?.bar`
+    #[inline(never)]
     pub fn convert_to_dotted_properties(
         expr: &mut MemberExpression<'a>,
         ctx: &mut TraverseCtx<'a>,

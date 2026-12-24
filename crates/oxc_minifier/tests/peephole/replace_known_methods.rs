@@ -1515,6 +1515,12 @@ fn test_number_constants() {
     test("v = Number.MAX_SAFE_INTEGER", "v = 2**53-1");
     test("v = Number.MIN_SAFE_INTEGER", "v = -(2**53-1)");
     test("v = Number.EPSILON", "v = 2**-52");
+    test("v = Number['MAX_SAFE_INTEGER']", "v = 2**53-1");
+
+    test_same("v = Number?.MAX_SAFE_INTEGER");
+    test_same("v = Number.MAX_SAFE_INTEGER()");
+    test_same("v = Number.MAX_SAFE_INTEGER``");
+    test_same("v = function(Number) { return Number.MAX_SAFE_INTEGER }");
 
     test_same("Number.POSITIVE_INFINITY = 1");
     test_same("Number.NEGATIVE_INFINITY = 1");
@@ -1790,6 +1796,8 @@ fn test_fold_regex_source() {
     test_value("/.*/.source", "'.*'");
 
     test_value("/abc def/i.source", "'abc def'");
+    test_same_value("/x/.source()");
+    test_same_value("/x/.flags");
     test_same_value("/(/.source"); // this regex is invalid
     test_value("/\\u{}/.source", "'\\\\u{}'");
     test_same_value("/\\u{}/u.source"); // this regex is invalid, also u flag is not supported by ES2015

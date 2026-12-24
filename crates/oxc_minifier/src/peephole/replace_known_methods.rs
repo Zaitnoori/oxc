@@ -715,7 +715,24 @@ impl<'a> PeepholeOptimizations {
         escape.map_or_else(|| c.to_char().map_or(6, char::len_utf8), str::len)
     }
 
+    #[inline]
     pub fn replace_known_property_access(node: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+        let may_fold = match node {
+            // `try_fold_property_access` folds static properties of these objects only.
+            Expression::StaticMemberExpression(member) => match &member.object {
+                Expression::ObjectExpression(_) | Expression::RegExpLiteral(_) => true,
+                Expression::Identifier(ident) => ident.name == "Number",
+                _ => false,
+            },
+            _ => true,
+        };
+        if may_fold {
+            Self::fold_known_property_access(node, ctx);
+        }
+    }
+
+    #[inline(never)]
+    fn fold_known_property_access(node: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         // property access should be kept to keep `this` value
         if matches!(
             ctx.parent(),

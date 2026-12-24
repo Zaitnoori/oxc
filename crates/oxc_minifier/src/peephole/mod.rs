@@ -935,7 +935,9 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         if ctx.is_tree_shake_only() {
             return;
         }
-        Self::convert_to_dotted_properties(expr, ctx);
+        if matches!(expr, MemberExpression::ComputedMemberExpression(_)) {
+            Self::convert_to_dotted_properties(expr, ctx);
+        }
     }
 
     fn enter_class_body(&mut self, _body: &mut ClassBody<'a>, ctx: &mut TraverseCtx<'a>) {

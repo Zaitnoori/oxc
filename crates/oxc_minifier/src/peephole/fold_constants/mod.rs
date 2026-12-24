@@ -79,16 +79,27 @@ impl<'a> PeepholeOptimizations {
         matches!(ctx.parent(), Ancestor::UnaryExpressionArgument(unary) if unary.operator().is_delete())
     }
 
+    #[inline]
     pub fn fold_static_member_expr(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+        let Expression::StaticMemberExpression(e) = expr else { return };
+        // `length` is the only static property that `evaluate_value` folds.
+        if e.property.name == "length" {
+            Self::fold_length_member_expr(expr, ctx);
+        } else {
+            debug_assert!(e.evaluate_value(ctx).is_none());
+        }
+    }
+
+    #[inline(never)]
+    fn fold_length_member_expr(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::StaticMemberExpression(e) = expr else { return };
         if Self::is_delete_argument(ctx) {
             return;
         }
-        // `evaluate_value` only folds a narrow set of member accesses (currently
-        // `.length` on constant strings/arrays) and bails cheaply otherwise.
-        // Evaluate it first so the overwhelmingly common non-foldable access
-        // (e.g. `a.b.c.prop`) skips the recursive `may_have_side_effects` walk
-        // over the object's member chain.
+        // `evaluate_value` only folds `.length` on constant strings and arrays
+        // and bails cheaply otherwise. Evaluate it first so the more common
+        // non-foldable access (e.g. `a.b.c.length`) skips the recursive
+        // `may_have_side_effects` walk over the object's member chain.
         let Some(value) = e.evaluate_value(ctx) else { return };
         if e.object.may_have_side_effects(ctx) {
             return;
@@ -102,7 +113,7 @@ impl<'a> PeepholeOptimizations {
         if Self::is_delete_argument(ctx) {
             return;
         }
-        // See `fold_static_member_expr`: bail via the cheap `evaluate_value`
+        // See `fold_length_member_expr`: bail via the cheap `evaluate_value`
         // check before walking the object and key for side effects.
         let Some(value) = e.evaluate_value(ctx) else { return };
         if e.object.may_have_side_effects(ctx) || e.expression.may_have_side_effects(ctx) {
