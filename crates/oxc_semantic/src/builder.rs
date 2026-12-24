@@ -357,7 +357,8 @@ impl<'a> SemanticBuilder<'a> {
             (stats_with_excess, Some(stats))
         };
         self.node_store.prepare(stats.nodes as usize, &program.comments);
-        // Upper estimates. Typical source has 0.1 - 0.25 blocks and 0.2 - 0.75 edges per AST node.
+        // Estimates, not limits. Function-heavy source has up to about 0.3 blocks and 0.75 edges
+        // per AST node, and source which is mostly types has almost none.
         #[cfg(feature = "cfg")]
         if let Some(cfg) = &mut self.cfg {
             let nodes = stats.nodes as usize;
