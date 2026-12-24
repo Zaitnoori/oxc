@@ -371,6 +371,12 @@ fn numeric_spellings_are_never_mangled_and_template_keys_follow_quoted() {
 }
 
 #[test]
+fn numeric_identifier_names_are_never_mangled() {
+    let source = "obj.NaN; obj.Infinity;";
+    test(source, source, options("^(?:NaN|Infinity)$"));
+}
+
+#[test]
 fn numeric_keys_use_javascript_string_spelling() {
     let mut quoted = options(".");
     quoted.mangle_quoted = true;
@@ -520,6 +526,38 @@ fn one_assignment_can_be_shared_across_programs() {
         Codegen::new().build(&program_b).code,
         codegen("b.e; b.e; b['_quoted'];", SourceType::mjs())
     );
+}
+
+#[test]
+fn automatic_names_avoid_every_occupied_name() {
+    let allocator_a = Allocator::default();
+    let allocator_b = Allocator::default();
+    let program_a =
+        Source::from_str("a._x; a.e; a._y; a._x;", SourceType::mjs(), &allocator_a).parse().program;
+    let program_b =
+        Source::from_str("b._y; b._y; b['t'];", SourceType::mjs(), &allocator_b).parse().program;
+
+    let mut options = options("^_");
+    options.reserved.insert("n".into());
+    options.cache.insert("r".into(), None).unwrap();
+    options.cache.insert("_unused".into(), Some("i".into())).unwrap();
+
+    let mut collected = PropertyMangler::new_in(options.clone(), &allocator_a);
+    collected.collect(&program_a);
+    collected.collect(&program_b);
+    collected.assign();
+    assert_eq!(collected.mapping().len(), 2);
+    assert_eq!(collected.mapping()["_y"].as_str(), "a");
+    assert_eq!(collected.mapping()["_x"].as_str(), "o");
+
+    let mut merged = PropertyMangler::new_in(options.clone(), &allocator_a);
+    for (program, allocator) in [(&program_a, &allocator_a), (&program_b, &allocator_b)] {
+        merged
+            .merge_collected(&PropertyMangleCollection::from_program(&options, program, allocator));
+    }
+    merged.assign();
+    assert_eq!(merged.mapping(), collected.mapping());
+    assert_eq!(merged.cache(), collected.cache());
 }
 
 #[test]
